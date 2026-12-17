@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Anubis 3D Global Mobile PvP</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: none; }
+    body { margin: 0; overflow: hidden; background: #111; font-family: sans-serif; color: white; }
+    #lobby {
+      position: fixed; inset: 0; background: rgba(15, 10, 25, 0.95);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      z-index: 100; padding: 20px; text-align: center;
+    }
+    #lobby h2 { color: #c084fc; margin-bottom: 10px; }
+    .box { background: #1e1633; padding: 15px; border-radius: 12px; border: 1px solid #7e22ce; width: 100%; max-width: 320px; margin: 8px 0; }
+    input { width: 100%; padding: 10px; border-radius: 6px; border: none; margin: 8px 0; text-align: center; font-size: 16px; touch-action: auto; user-select: text; -webkit-user-select: text; }
+    button { width: 100%; padding: 12px; border-radius: 8px; border: none; background: #9333ea; color: white; font-weight: bold; font-size: 15px; cursor: pointer; }
+    button:active { background: #6b21a8; }
+    #ui {
+      position: absolute; top: 15px; left: 15px;
+      background: rgba(0, 0, 0, 0.65); padding: 10px 14px; border-radius: 10px;
+      pointer-events: none; font-size: 13px;
+    }
+    .bar-bg { width: 150px; height: 12px; background: #333; margin: 4px 0 8px; border-radius: 6px; overflow: hidden; }
+    #p1-hp { width: 100%; height: 100%; background: #a855f7; transition: 0.1s; }
+    #p2-hp { width: 100%; height: 100%; background: #ef4444; transition: 0.1s; }
+    #joy-zone {
+      position: absolute; bottom: 30px; left: 30px; width: 115px; height: 115px;
+      background: rgba(255, 255, 255, 0.12); border: 2px solid rgba(168, 85, 247, 0.6);
+      border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    }
+    #joy-stick { width: 48px; height: 48px; background: rgba(168, 85, 247, 0.85); border-radius: 50%; pointer-events: none; }
+    #skills { position: absolute; bottom: 30px; right: 20px; display: flex; gap: 10px; align-items: flex-end; }
+    .btn {
+      width: 64px; height: 64px; border-radius: 50%; border: 2px solid #c084fc;
+      background: rgba(30, 20, 45, 0.85); color: white; font-weight: bold;
+      font-size: 12px; display: flex; align-items: center; justify-content: center; text-align: center;
+    }
+    #btn-slash { width: 76px; height: 76px; background: #7e22ce; font-size: 15px; }
+  </style>
+  <script src="https://cloudflare.com"></script>
+  <script src="https://unpkg.com"></script>
+</head>
+<body>
+  <div id="lobby">
+    <h2>⚔️ 아누비스 3D 글로벌 PvP</h2>
+    <div class="box">
+      <div style="font-size:13px; color:#d8b4fe;">내 방 코드 (상대에게 공유)</div>
+      <div id="my-id" style="font-size:20px; font-weight:bold; margin:8px 0; letter-spacing:1px;">생성 중...</div>
+      <button onclick="startSolo()">혼자 연습하기</button>
+    </div>
+    <div class="box">
+      <div style="font-size:13px; color:#d8b4fe;">상대 방 코드 입력 후 입장</div>
+      <input type="text" id="join-id" placeholder="예: anubis-1234">
+      <button onclick="joinGame()">PvP 대전 입장</button>
+    </div>
+  </div>
+
+  <div id="ui">
+    <div><b>내 아누비스</b></div>
+    <div class="bar-bg"><div id="p1-hp"></div></div>
+    <div><b>상대 유저</b></div>
+    <div class="bar-bg"><div id="p2-hp"></div></div>
+  </div>
+
+  <div id="joy-zone"><div id="joy-stick"></div></div>
+  <div id="skills">
+    <div class="btn" id="btn-guard">가드</div>
+    <div class="btn" id="btn-tag">단검<br>순간이동</div>
+    <div class="btn" id="btn-slash">베기</div>
+  </div>
+  <script>
+    const shortId = 'anubis-' + Math.floor(1000 + Math.random() * 9000);
+    const peer = new Peer(shortId);
+    let conn = null;
+
+    peer.on('open', id => { document.getElementById('my-id').innerText = id; });
+    peer.on('connection', connection => {
+      conn = connection;
+      setupConn();
+      document.getElementById('lobby').style.display = 'none';
+    });
+
+    function joinGame() {
+      const targetId = document.getElementById('join-id').value.trim();
+      if (!targetId) return;
+      conn = peer.connect(targetId);
+      setupConn();
+      document.getElementById('lobby').style.display = 'none';
+    }
+
+    function startSolo() { document.getElementById('lobby').style.display = 'none'; }
+
+    function setupConn() {
+      conn.on('data', data => {
+        if (data.type === 'move') {
+          p2.mesh.position.set(data.x, 0, data.z);
+          p2.mesh.rotation.y = data.ry;
+          p2.guarding = data.guard;
+          p2.sword.rotation.y = data.guard ? 1.2 : 0;
+        } else if (data.type === 'hit') {
+          p1.hp = Math.max(0, p1.hp - data.dmg);
+          document.getElementById('p1-hp').style.width = p1.hp + '%';
+          if (p1.hp === 0) alert('패배했습니다! 새로고침하여 다시 대전하세요.');
+        }
+      });
+    }
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x1a1625);
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+    const light = new THREE.DirectionalLight(0xa855f7, 1);
+    light.position.set(10, 20, 10);
+    scene.add(light);
+
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0x262036 }));
+    floor.rotation.x = -Math.PI / 2;
+    scene.add(floor);
+    scene.add(new THREE.GridHelper(40, 20, 0x9333ea, 0x3b2d5e));
+
+    function createFighter(color, z) {
+      const g = new THREE.Group();
+      const b = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1), new THREE.MeshStandardMaterial({ color }));
+      b.position.y = 1;
+      const s = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 2.2), new THREE.MeshStandardMaterial({ color: 0xc084fc, emissive: 0x7e22ce }));
+      s.position.set(0.7, 1.1, 1.0);
+      g.add(b, s);
+      g.position.set(0, 0, z);
+      g.lookAt(0, 0, 0);
+      scene.add(g);
+      return { mesh: g, sword: s, hp: 100, guarding: false };
+    }
+
+    const p1 = createFighter(0x9333ea, 6);
+    const p2 = createFighter(0xdc2626, -6);
+
+    const hitbox = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.5, 2.3), new THREE.MeshBasicMaterial({ color: 0xff0000, wireframe: true }));
+    hitbox.visible = false;
+    scene.add(hitbox);
+
+    const dagger = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.25, 1.2), new THREE.MeshBasicMaterial({ color: 0xe879f9 }));
+    dagger.visible = false;
+    scene.add(dagger);
+
+    let tagState = 0, daggerDist = 0, joyVec = { x: 0, z: 0 }, keys = {};
+    window.addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'KeyE') useTag(); if (e.code === 'Space') slash(); });
+    window.addEventListener('keyup', e => keys[e.code] = false);
+
+    const joyZone = document.getElementById('joy-zone'), joyStick = document.getElementById('joy-stick');
+    joyZone.addEventListener('touchmove', e => {
+      e.preventDefault();
+      const t = e.targetTouches[0], r = joyZone.getBoundingClientRect();
+      let dx = t.clientX - (r.left + r.width / 2), dy = t.clientY - (r.top + r.height / 2);
+      const d = Math.hypot(dx, dy);
+      if (d > 38) { dx = (dx / d) * 38; dy = (dy / d) * 38; }
+      joyStick.style.transform = `translate(${dx}px, ${dy}px)`;
+      joyVec = { x: dx / 38, z: dy / 38 };
+    });
+    joyZone.addEventListener('touchend', () => { joyStick.style.transform = 'translate(0,0)'; joyVec = { x: 0, z: 0 }; });
+
+    function slash() {
+      if (hitbox.visible || p1.guarding) return;
+      p1.sword.rotation.x = 0.8;
+      const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(p1.mesh.quaternion);
+      hitbox.position.copy(p1.mesh.position).add(fwd.multiplyScalar(1.8));
+      hitbox.position.y = 1.1;
+      hitbox.rotation.copy(p1.mesh.rotation);
+      hitbox.visible = true;
+
+      if (new THREE.Box3().setFromObject(hitbox).intersectsBox(new THREE.Box3().setFromObject(p2.mesh))) {
+        const dmg = p2.guarding ? 3 : 15;
+        p2.hp = Math.max(0, p2.hp - dmg);
+        document.getElementById('p2-hp').style.width = p2.hp + '%';
+        if (conn && conn.open) conn.send({ type: 'hit', dmg });
+        if (p2.hp === 0) alert('승리했습니다!');
+      }
+      setTimeout(() => { hitbox.visible = false; p1.sword.rotation.x = 0; }, 150);
+    }
+
+    function useTag() {
+      if (tagState === 0) {
+        tagState = 1;
+        daggerDist = 0;
+        dagger.position.copy(p1.mesh.position).setY(1.2);
+        dagger.rotation.copy(p1.mesh.rotation);
+        dagger.visible = true;
+      } else if (tagState === 2) {
+        const back = new THREE.Vector3(0, 0, -1).applyQuaternion(p2.mesh.quaternion);
+        p1.mesh.position.copy(p2.mesh.position).add(back.multiplyScalar(1.8));
+        p1.mesh.lookAt(p2.mesh.position.x, 0, p2.mesh.position.z);
+        dagger.visible = false;
+        tagState = 0;
+      }
+    }
+
+    document.getElementById('btn-slash').ontouchstart = document.getElementById('btn-slash').onclick = slash;
+    document.getElementById('btn-tag').ontouchstart = document.getElementById('btn-tag').onclick = useTag;
+    const gBtn = document.getElementById('btn-guard');
+    gBtn.ontouchstart = gBtn.onmousedown = () => { p1.guarding = true; p1.sword.rotation.y = 1.2; };
+    gBtn.ontouchend = gBtn.onmouseup = () => { p1.guarding = false; p1.sword.rotation.y = 0; };
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      let mx = joyVec.x + (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0);
+      let mz = joyVec.z + (keys['KeyS'] ? 1 : 0) - (keys['KeyW'] ? 1 : 0);
+
+      if (mx || mz) {
+        p1.mesh.position.x = Math.max(-19, Math.min(19, p1.mesh.position.x + mx * 0.14));
+        p1.mesh.position.z = Math.max(-19, Math.min(19, p1.mesh.position.z + mz * 0.14));
+        p1.mesh.lookAt(p2.mesh.position.x, 0, p2.mesh.position.z);
+      }
+
+      if (tagState === 1) {
+        const dir = new THREE.Vector3(0, 0, 1).applyQuaternion(dagger.quaternion);
+        dagger.position.add(dir.multiplyScalar(0.55));
+        daggerDist += 0.55;
+        if (new THREE.Box3().setFromObject(dagger).intersectsBox(new THREE.Box3().setFromObject(p2.mesh))) {
+          tagState = 2;
+        } else if (daggerDist > 22) {
+          dagger.visible = false;
+          tagState = 0;
+        }
+      } else if (tagState === 2) {
+        dagger.position.copy(p2.mesh.position).setY(2.4);
+        dagger.rotation.y += 0.15;
+      }
+
+      if (conn && conn.open) {
+        conn.send({
+          type: 'move',
+          x: p1.mesh.position.x,
+          z: p1.mesh.position.z,
+          ry: p1.mesh.rotation.y,
+          guard: p1.guarding
+        });
+      }
+
+      camera.position.set(p1.mesh.position.x, 7, p1.mesh.position.z + 9);
+      camera.lookAt(p1.mesh.position.x, 1, p1.mesh.position.z - 2);
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
